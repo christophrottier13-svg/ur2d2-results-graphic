@@ -62,6 +62,7 @@ The app opens automatically in your browser at **http://localhost:5000**.
 - **Applying penalties** — After filling in all penalties, click **Apply Penalties** to process them. This can be reverted if further changes are needed. If you skip this step, the penalty labels will appear but the times and positions will remain unchanged.
 - **Correcting OCR errors** — The OCR is not perfect and often makes small mistakes. When errors affect the pole sitter or race winner, correct the times, reorder positions manually, and press **Recalculate**. All gaps will be recomputed based on the difference between the original and corrected winning time. In the rare case where UR2D2 shows the wrong winner due to lag, enter the correct winning time for the actual winner, adjust positions, and recalculate.
 - **Two-stage qualifying** — Formats like UL S23 require three input screenshots: two for the full Q1 grid and one for Q2. The program handles this well as long as Q2 has 9 or fewer drivers. If Q2 has 10+ drivers, consider uploading only the top 9 to reduce manual corrections.
+- **Adding car files** — Duplicating the car class you want to pull the images from on UR2D2, pressing E and going into "Edit Class", and clicking on "Change sprites", gives you all 10 car files of that class at once to copy and rename for easier usage in your team template.
 
 ### CLI Mode
 
