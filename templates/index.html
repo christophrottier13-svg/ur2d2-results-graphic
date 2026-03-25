@@ -1,0 +1,1449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Race Results Generator</title>
+  <link rel="icon" type="image/png" sizes="256x256" href="/static/favicon.png">
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+  <link rel="apple-touch-icon" href="/static/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:      #09090f;
+      --surface: #111119;
+      --surface2:#16161f;
+      --border:  #1c1c2e;
+      --border2: #252538;
+      --red:     #ff1621;
+      --red-dim: rgba(255,22,33,0.12);
+      --blue:    #00b4d8;
+      --green:   #00c853;
+      --text:    #ebebf0;
+      --muted:   #4a4a6a;
+      --dim:     #0e0e18;
+      --font-display: 'Barlow Condensed', sans-serif;
+      --font-body:    'Barlow', sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      background-image: radial-gradient(circle, #1c1c2e 1px, transparent 1px);
+      background-size: 28px 28px;
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 14px;
+      min-height: 100vh;
+    }
+
+    /* ── STICKY HEADER ─────────────────────────────────────────────────────── */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(9, 9, 15, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+    }
+    .app-header .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      line-height: 1;
+    }
+    .app-header .brand-title {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 22px;
+      letter-spacing: 3px;
+      color: var(--text);
+      text-transform: uppercase;
+    }
+    .brand-title span { color: var(--red); }
+    .app-header .brand-sub {
+      font-family: var(--font-display);
+      font-size: 10px;
+      letter-spacing: 4px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    /* Segmented mode toggle */
+    .seg-track {
+      position: relative;
+      display: flex;
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 6px;
+      padding: 3px;
+      gap: 0;
+    }
+    .seg-indicator {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      height: calc(100% - 6px);
+      width: calc(50% - 3px);
+      background: var(--red);
+      border-radius: 4px;
+      transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      pointer-events: none;
+    }
+    .seg-indicator.right { transform: translateX(100%); }
+    .seg-btn {
+      position: relative;
+      z-index: 1;
+      padding: 7px 20px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 12px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      cursor: pointer;
+      border-radius: 4px;
+      transition: color 0.2s;
+      white-space: nowrap;
+    }
+    .seg-btn.active { color: #fff; }
+
+    /* ── MAIN LAYOUT ───────────────────────────────────────────────────────── */
+    .main {
+      max-width: 940px;
+      margin: 0 auto;
+      padding: 32px 40px 60px;
+    }
+
+    /* ── STEP CARDS ────────────────────────────────────────────────────────── */
+    .step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid transparent;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      transition: border-left-color 0.25s, background 0.25s, opacity 0.25s;
+      overflow: hidden;
+    }
+    .step.active {
+      border-left-color: var(--red);
+      border-color: var(--border2);
+    }
+    .step.complete {
+      border-left-color: var(--green);
+      opacity: 0.85;
+    }
+    .step.locked {
+      background: var(--dim);
+      opacity: 0.45;
+      pointer-events: none;
+    }
+    .step-inner { padding: 24px 28px; }
+
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .step-chip {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13px;
+      flex-shrink: 0;
+      transition: background 0.25s, border-color 0.25s;
+      border: 2px solid var(--muted);
+      color: var(--muted);
+    }
+    .step.active   .step-chip { background: var(--red); border-color: var(--red); color: #fff; }
+    .step.complete .step-chip { background: var(--green); border-color: var(--green); color: #fff; font-size: 15px; }
+    .step-title {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 13px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .step.active   .step-title { color: var(--text); }
+    .step.complete .step-title { color: #aaa; }
+    .step-title-right {
+      margin-left: auto;
+      font-family: var(--font-display);
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: var(--muted);
+    }
+
+    /* ── SECTION LABELS ────────────────────────────────────────────────────── */
+    .sect-label {
+      font-family: var(--font-display);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    /* ── UPLOAD ZONE ───────────────────────────────────────────────────────── */
+    .upload-zone {
+      border: 2px dashed var(--border2);
+      border-radius: 8px;
+      min-height: 140px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s, transform 0.15s;
+      text-align: center;
+      padding: 28px 24px;
+      gap: 8px;
+    }
+    .upload-zone:hover { border-color: var(--red); background: var(--red-dim); }
+    .upload-zone.drag-over {
+      border-color: var(--red);
+      border-style: solid;
+      background: var(--red-dim);
+      transform: scale(1.01);
+    }
+    .upload-zone input[type="file"] { display: none; }
+    .upload-icon {
+      width: 36px;
+      height: 36px;
+      border: 2px solid var(--border2);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .upload-zone:hover .upload-icon,
+    .upload-zone.drag-over .upload-icon { border-color: var(--red); color: var(--red); }
+    .upload-zone strong { font-family: var(--font-display); font-size: 15px; font-weight: 600; letter-spacing: 0.5px; }
+    .upload-zone p { font-size: 12px; color: var(--muted); }
+
+    .file-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; justify-content: center; }
+    .chip {
+      background: var(--surface2);
+      border: 1px solid var(--border2);
+      border-radius: 4px;
+      padding: 4px 10px 4px 12px;
+      font-size: 12px;
+      color: #999;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-body);
+    }
+    .chip-remove {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 15px;
+      line-height: 1;
+      padding: 0;
+      transition: color 0.15s;
+    }
+    .chip-remove:hover { color: var(--red); }
+
+    /* ── PARSE ROW ─────────────────────────────────────────────────────────── */
+    .parse-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 18px;
+      flex-wrap: wrap;
+    }
+    .field-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .field-label {
+      font-family: var(--font-display);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    /* ── INPUTS ────────────────────────────────────────────────────────────── */
+    input[type="text"], input[type="number"], select {
+      background: var(--surface2);
+      border: 1px solid var(--border2);
+      border-radius: 5px;
+      color: var(--text);
+      padding: 8px 12px;
+      font-size: 13px;
+      font-family: var(--font-body);
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    select:focus { border-color: var(--red); }
+    select { cursor: pointer; }
+
+    /* ── BUTTONS ───────────────────────────────────────────────────────────── */
+    .btn {
+      padding: 9px 22px;
+      border: none;
+      border-radius: 5px;
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover:not(:disabled) { opacity: 0.84; transform: translateY(-1px); }
+    .btn:active:not(:disabled) { transform: translateY(0); }
+    .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .btn-red   { background: var(--red); color: #fff; }
+    .btn-dark  { background: var(--surface2); border: 1px solid var(--border2); color: #bbb; }
+    .btn-green { background: var(--green); color: #050f08; font-weight: 700; }
+    .btn-sm    { padding: 7px 14px; font-size: 11px; letter-spacing: 1.5px; }
+    .flag-filename { font-size: 11px; color: var(--muted); font-family: var(--font-body); }
+    .col-gap     { border-left:  1px solid rgba(255,255,255,0.10); }
+    .col-penalty { border-right: 1px solid rgba(255,255,255,0.10); }
+    input.penalty:disabled { opacity: 0.4; cursor: not-allowed; background: rgba(255,255,255,0.03); }
+
+    /* ── TABLES ────────────────────────────────────────────────────────────── */
+    .table-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .driver-count {
+      font-family: var(--font-display);
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .table-wrapper { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 520px; }
+    thead th {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--muted);
+      text-transform: uppercase;
+      padding: 0 8px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border2);
+    }
+    tbody tr { border-bottom: 1px solid var(--border); }
+    tbody tr:hover td { background: rgba(255,255,255,0.02); }
+    tbody tr:hover .del-btn { opacity: 1; }
+    tbody td { padding: 3px 6px; height: 44px; vertical-align: middle; }
+
+    td input[type="text"], td input[type="number"] {
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: 1px solid transparent;
+      border-radius: 3px;
+      color: var(--text);
+      padding: 5px 7px;
+      width: 100%;
+      font-size: 13px;
+      font-family: var(--font-body);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    td input[type="text"]:focus,
+    td input[type="number"]:focus {
+      background: var(--surface2);
+      border-color: transparent;
+      border-bottom-color: var(--red);
+      outline: none;
+    }
+    td input[type="checkbox"] {
+      width: 15px; height: 15px; cursor: pointer;
+      accent-color: #9b00ff;
+    }
+    td input[type="checkbox"].pp { accent-color: var(--green); }
+
+    .del-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 16px;
+      padding: 4px 7px;
+      border-radius: 4px;
+      line-height: 1;
+      opacity: 0;
+      transition: color 0.15s, background 0.15s, opacity 0.15s;
+    }
+    .del-btn:hover { color: var(--red); background: var(--red-dim); }
+
+    /* ── PREVIEW ───────────────────────────────────────────────────────────── */
+    .preview-frame {
+      background: #000;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid var(--border2);
+    }
+    #previewImg { max-width: 100%; display: block; }
+    .preview-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    /* ── LOADING OVERLAY ───────────────────────────────────────────────────── */
+    #loadingOverlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(4px);
+      z-index: 9000;
+      align-items: center;
+      justify-content: center;
+    }
+    #loadingOverlay.active { display: flex; }
+    .loading-panel {
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 10px;
+      padding: 32px 40px;
+      text-align: center;
+      min-width: 280px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .loading-label {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: var(--text);
+    }
+    .loading-track {
+      width: 200px;
+      height: 3px;
+      background: var(--border2);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .loading-bar {
+      height: 100%;
+      width: 40%;
+      background: var(--red);
+      border-radius: 2px;
+      animation: loadbar 1.2s ease-in-out infinite;
+    }
+    @keyframes loadbar {
+      0%   { transform: translateX(-100%) scaleX(1); }
+      50%  { transform: translateX(130%) scaleX(1.4); }
+      100% { transform: translateX(400%) scaleX(1); }
+    }
+    #loadingText {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: var(--font-body);
+      white-space: pre-line;
+      line-height: 1.6;
+    }
+
+    /* ── TOAST SYSTEM ──────────────────────────────────────────────────────── */
+    #toasts {
+      position: fixed;
+      top: 80px;
+      right: 24px;
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast {
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-left: 3px solid var(--blue);
+      border-radius: 6px;
+      padding: 10px 16px;
+      font-family: var(--font-body);
+      font-size: 13px;
+      color: var(--text);
+      pointer-events: auto;
+      max-width: 320px;
+      animation: toastin 0.25s ease forwards;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+    .toast.success { border-left-color: var(--green); }
+    .toast.error   { border-left-color: var(--red); color: #ffaaaa; }
+    .toast.out     { animation: toastout 0.2s ease forwards; }
+    @keyframes toastin  { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
+    @keyframes toastout { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(20px); } }
+
+    /* ── TEAM COLOURS ──────────────────────────────────────────────────────── */
+    .collapsible-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid transparent;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      overflow: hidden;
+    }
+    .collapsible-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+      padding: 18px 28px;
+    }
+    .collapsible-head:hover { background: rgba(255,255,255,0.02); }
+    .collapsible-head-title {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 12px;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .toggle-arrow {
+      color: var(--muted);
+      font-size: 12px;
+      transition: transform 0.25s;
+    }
+    .collapsible-card.open .toggle-arrow { transform: rotate(180deg); }
+    .collapsible-body {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.3s ease;
+    }
+    .collapsible-card.open .collapsible-body { max-height: 2000px; }
+    .collapsible-body-inner { padding: 0 28px 24px; }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .color-row input[type="text"] { flex: 1; }
+    input[type="color"] {
+      width: 38px;
+      height: 34px;
+      border: 1px solid var(--border2);
+      border-radius: 5px;
+      background: var(--surface2);
+      padding: 2px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .car-upload-btn {
+      font-size: 11px;
+      padding: 4px 10px;
+      border: 1px solid var(--border2);
+      border-radius: 5px;
+      background: var(--surface2);
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .car-upload-btn:hover { border-color: var(--blue); color: var(--text); }
+    .car-upload-btn.has-car { border-color: var(--green); color: var(--green); }
+    .color-actions {
+      margin-top: 14px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .preset-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 18px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ── DIVIDERS ──────────────────────────────────────────────────────────── */
+    .section-gap { height: 8px; }
+  </style>
+</head>
+<body>
+
+<!-- Toast container -->
+<div id="toasts"></div>
+
+<!-- Loading overlay -->
+<div id="loadingOverlay">
+  <div class="loading-panel">
+    <div class="loading-label">Processing</div>
+    <div class="loading-track"><div class="loading-bar"></div></div>
+    <p id="loadingText"></p>
+  </div>
+</div>
+
+<!-- Sticky header -->
+<header class="app-header">
+  <div class="brand">
+    <div class="brand-title">Race <span>Result</span></div>
+    <div class="brand-sub">Graphic Generator</div>
+  </div>
+  <div class="seg-track" id="modeToggle">
+    <div class="seg-indicator" id="segIndicator"></div>
+    <button class="seg-btn active" data-mode="race">Race</button>
+    <button class="seg-btn" data-mode="qualifying">Qualifying</button>
+  </div>
+</header>
+
+<main class="main">
+
+  <!-- ── Step 1: Upload ─────────────────────────────────────────────────── -->
+  <div class="step active" id="stepUpload">
+    <div class="step-inner">
+      <div class="step-header">
+        <div class="step-chip" id="chip1">1</div>
+        <div class="step-title">Upload Screenshots</div>
+      </div>
+
+      <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+        <input type="file" id="fileInput" multiple accept=".png,.jpg,.jpeg" onchange="handleFileInput(this.files)">
+        <div class="upload-icon">+</div>
+        <strong>Click to select screenshots</strong>
+        <p id="uploadHint">Drag &amp; drop PNG / JPG files here</p>
+        <div class="file-chips" id="fileChips"></div>
+      </div>
+
+      <div class="parse-row">
+        <div class="field-group">
+          <span class="field-label">Event</span>
+          <input type="text" id="eventName" placeholder="e.g. Round 1 — Monza" style="width:230px;">
+        </div>
+        <div class="field-group">
+          <span class="field-label">Flag</span>
+          <input type="file" id="flagInput" accept=".png,.jpg,.jpeg,.gif,.webp" style="display:none;" onchange="handleFlagInput(this)">
+          <button class="btn btn-dark btn-sm" onclick="document.getElementById('flagInput').click()">Choose Flag</button>
+          <span class="flag-filename" id="flagName">Optional</span>
+        </div>
+        <div class="field-group">
+          <span class="field-label">Logo</span>
+          <select id="logoSelect" onchange="handleLogoSelect(this.value)" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:2px 6px;font-size:12px;cursor:pointer;">
+            <option value="">None</option>
+            <option value="AL">AL</option>
+            <option value="JL">JL</option>
+            <option value="CL">CL</option>
+            <option value="UL">UL</option>
+            <option value="other">Other…</option>
+          </select>
+          <input type="file" id="logoInput" accept=".png,.jpg,.jpeg,.gif,.webp" style="display:none;" onchange="handleLogoInput(this)">
+          <span class="flag-filename" id="logoName"></span>
+        </div>
+        <div class="field-group" id="twoStageWrap" style="display:none;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; color:var(--muted); letter-spacing:.05em;">
+            <input type="checkbox" id="twoStageCheck" checked style="width:14px; height:14px; cursor:pointer; accent-color:var(--red);" onchange="toggleQ2Column()">
+            2-stage qualifying
+          </label>
+        </div>
+        <button class="btn btn-red" id="parseBtn" onclick="parseScreenshots()" disabled style="margin-left:auto;">
+          Parse &rarr;
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Step 2: Edit ───────────────────────────────────────────────────── -->
+  <div class="step locked" id="stepEdit">
+    <div class="step-inner">
+      <div class="step-header">
+        <div class="step-chip" id="chip2">2</div>
+        <div class="step-title" id="editCardTitle">Edit Results</div>
+        <div class="step-title-right" id="driverCount"></div>
+      </div>
+
+      <!-- Race table -->
+      <div class="table-wrapper" id="raceTableWrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:48px">Pos</th>
+              <th>Driver</th>
+              <th>Team</th>
+              <th style="width:130px">Time / Gap</th>
+              <th style="width:110px">Best Lap</th>
+              <th style="width:36px; text-align:center">FL</th>
+              <th style="width:36px; text-align:center">PP</th>
+              <th class="col-penalty" style="width:80px">Penalty</th>
+              <th style="width:30px"></th>
+            </tr>
+          </thead>
+          <tbody id="raceTableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- Qualifying table -->
+      <div class="table-wrapper" id="qualiTableWrap" style="display:none">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:48px">Pos</th>
+              <th>Driver</th>
+              <th>Team</th>
+              <th style="width:120px">Best Lap</th>
+              <th class="col-q2" style="width:120px">Q2 Lap</th>
+              <th class="col-gap" style="width:120px">Gap</th>
+              <th class="col-penalty" style="width:80px">Penalty</th>
+              <th style="width:30px"></th>
+            </tr>
+          </thead>
+          <tbody id="qualiTableBody"></tbody>
+        </table>
+      </div>
+
+      <div style="margin-top:20px; display:flex; gap:10px; align-items:center;">
+        <button class="btn btn-dark btn-sm" id="addRowBtn" onclick="addRow()">+ Add Row</button>
+        <button class="btn btn-dark btn-sm" onclick="copyForExcel()" title="Copy as tab-separated values — paste directly into Excel">
+          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+          Copy for Excel
+        </button>
+        <button class="btn btn-dark btn-sm" id="applyPenaltiesBtn" onclick="applyPenalties()" title="Reorder results based on entered penalties">
+          Apply Penalties
+        </button>
+        <button class="btn btn-dark btn-sm" id="revertPenaltiesBtn" onclick="revertPenalties()" title="Restore results to before penalties were applied" style="display:none;">
+          ↩ Revert
+        </button>
+        <button class="btn btn-dark btn-sm" id="recalcBtn" onclick="recalculate()" title="Reorder by position and recalculate gaps from P1 time">
+          Recalculate
+        </button>
+        <button class="btn btn-dark btn-sm" id="revertRecalcBtn" onclick="revertRecalculate()" title="Restore results to before recalculation" style="display:none;">
+          ↩ Revert Recalc
+        </button>
+        <button class="btn btn-red" onclick="generateGraphic()" style="margin-left:auto;">
+          Generate Graphic &rarr;
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Step 3: Preview ────────────────────────────────────────────────── -->
+  <div class="step locked" id="stepPreview">
+    <div class="step-inner">
+      <div class="step-header">
+        <div class="step-chip" id="chip3">3</div>
+        <div class="step-title">Preview &amp; Download</div>
+      </div>
+      <div class="preview-frame">
+        <img id="previewImg" alt="Race result graphic">
+      </div>
+      <div class="preview-actions">
+        <a id="downloadLink" class="btn btn-green" download="race_result.png">&#8595; Download PNG</a>
+        <button class="btn btn-dark" onclick="generateGraphic()">Regenerate</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Team Colours ───────────────────────────────────────────────────── -->
+  <div class="collapsible-card" id="colorCard">
+    <div class="collapsible-head" onclick="toggleColors()">
+      <span class="collapsible-head-title">Team Colours</span>
+      <span class="toggle-arrow">&#9660;</span>
+    </div>
+    <div class="collapsible-body" id="colorBody">
+      <div class="collapsible-body-inner">
+        <div id="colorRows"></div>
+        <div class="color-actions">
+          <button class="btn btn-dark btn-sm" onclick="addColorRow()">+ Add Team</button>
+          <button class="btn btn-red btn-sm" onclick="saveColors()">Save Colors</button>
+        </div>
+        <div class="preset-row">
+          <select id="presetSelect" onchange="loadSelectedPreset()">
+            <option value="">Load preset...</option>
+          </select>
+          <input type="text" id="presetName" placeholder="Preset name" style="width:170px;">
+          <button class="btn btn-dark btn-sm" onclick="savePreset()">Save as Preset</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+  let selectedFiles = [];
+  let flagFile = null;
+  let logoFile = null;
+  let mode = 'race';
+  let currentColors = {};
+  let currentCars = {};  // {teamName: true} for teams that have a car image
+
+  // ── Step state management ────────────────────────────────────────────────
+  function setStep(step) {
+    // step: 1 = upload active, 2 = edit active, 3 = preview active
+    const s1 = document.getElementById('stepUpload');
+    const s2 = document.getElementById('stepEdit');
+    const s3 = document.getElementById('stepPreview');
+    const chips = [
+      document.getElementById('chip1'),
+      document.getElementById('chip2'),
+      document.getElementById('chip3'),
+    ];
+
+    // Reset all
+    [s1, s2, s3].forEach(s => s.className = 'step locked');
+    chips.forEach((c, i) => { c.textContent = i + 1; });
+
+    if (step >= 1) { s1.className = step === 1 ? 'step active' : 'step complete'; if (step > 1) chips[0].textContent = '✓'; }
+    if (step >= 2) { s2.className = step === 2 ? 'step active' : 'step complete'; if (step > 2) chips[1].textContent = '✓'; }
+    if (step >= 3) { s3.className = 'step active'; }
+  }
+
+  // ── Mode toggle ──────────────────────────────────────────────────────────
+  document.getElementById('modeToggle').addEventListener('click', e => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    setMode(btn.dataset.mode);
+  });
+
+  function setMode(m) {
+    mode = m;
+    document.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+    document.getElementById('segIndicator').classList.toggle('right', m === 'qualifying');
+    document.getElementById('raceTableWrap').style.display  = m === 'race' ? '' : 'none';
+    document.getElementById('qualiTableWrap').style.display = m === 'qualifying' ? '' : 'none';
+    document.getElementById('twoStageWrap').style.display   = m === 'qualifying' ? '' : 'none';
+    document.getElementById('uploadHint').textContent = m === 'qualifying'
+      ? 'Upload screenshots in order: lowest positions first'
+      : 'Drag & drop PNG / JPG files here';
+    preApplyState = null;
+    preRecalcState = null;
+    originalRefTime = null;
+    setPenaltyLocked(false);
+    setRecalcLocked(false);
+    setStep(1);
+  }
+
+  // ── Flag image ───────────────────────────────────────────────────────────
+  function handleFlagInput(input) {
+    flagFile = input.files[0] || null;
+    document.getElementById('flagName').textContent = flagFile ? flagFile.name : 'Optional';
+  }
+
+  function readFlagAsBase64() {
+    return new Promise(resolve => {
+      if (!flagFile) { resolve(null); return; }
+      const reader = new FileReader();
+      reader.onload  = e => resolve(e.target.result);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(flagFile);
+    });
+  }
+
+  // ── Logo image ──────────────────────────────────────────────────────────
+  let logoPresetData = null;  // cached base64 for preset logos
+
+  function handleLogoSelect(value) {
+    logoFile = null;
+    logoPresetData = null;
+    document.getElementById('logoName').textContent = '';
+    if (value === 'other') {
+      document.getElementById('logoInput').click();
+    } else if (value) {
+      document.getElementById('logoName').textContent = 'Loading…';
+      fetch('/logo/' + value)
+        .then(r => r.json())
+        .then(data => {
+          logoPresetData = data.image;
+          document.getElementById('logoName').textContent = value + ' Logo';
+        })
+        .catch(() => {
+          document.getElementById('logoName').textContent = 'Error';
+          document.getElementById('logoSelect').value = '';
+        });
+    }
+  }
+
+  function handleLogoInput(input) {
+    logoFile = input.files[0] || null;
+    logoPresetData = null;
+    if (logoFile) {
+      document.getElementById('logoName').textContent = logoFile.name;
+    } else {
+      document.getElementById('logoSelect').value = '';
+      document.getElementById('logoName').textContent = '';
+    }
+  }
+
+  function readLogoAsBase64() {
+    return new Promise(resolve => {
+      if (logoPresetData) { resolve(logoPresetData); return; }
+      if (!logoFile) { resolve(null); return; }
+      const reader = new FileReader();
+      reader.onload  = e => resolve(e.target.result);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(logoFile);
+    });
+  }
+
+  // ── Drag & drop ──────────────────────────────────────────────────────────
+  const uploadZone = document.getElementById('uploadZone');
+  uploadZone.addEventListener('dragover',  e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+  uploadZone.addEventListener('drop',      e => {
+    e.preventDefault();
+    uploadZone.classList.remove('drag-over');
+    handleFileInput(e.dataTransfer.files);
+  });
+
+  function handleFileInput(files) {
+    for (const f of files) {
+      if (!selectedFiles.find(sf => sf.name === f.name)) selectedFiles.push(f);
+    }
+    renderFileChips();
+  }
+
+  function removeFile(name) {
+    selectedFiles = selectedFiles.filter(f => f.name !== name);
+    renderFileChips();
+  }
+
+  function renderFileChips() {
+    const el = document.getElementById('fileChips');
+    el.innerHTML = selectedFiles.map(f => `
+      <div class="chip">
+        ${escHtml(f.name)}
+        <button class="chip-remove" onclick="event.stopPropagation(); removeFile('${escHtml(f.name)}');" title="Remove">&times;</button>
+      </div>`).join('');
+    document.getElementById('parseBtn').disabled = selectedFiles.length === 0;
+  }
+
+  // ── Parse ────────────────────────────────────────────────────────────────
+  async function parseScreenshots() {
+    if (selectedFiles.length === 0) return;
+    showLoading('Running OCR on screenshots…\nFirst run may take 30–60 seconds.');
+
+    const fd = new FormData();
+    selectedFiles.forEach(f => fd.append('screenshots', f));
+    if (mode === 'qualifying') {
+      fd.append('two_stage', document.getElementById('twoStageCheck').checked);
+    }
+    const endpoint = mode === 'qualifying' ? '/parse_qualifying' : '/parse';
+
+    try {
+      const res  = await fetch(endpoint, { method: 'POST', body: fd });
+      const data = await res.json();
+      hideLoading();
+      if (data.error) { toast('Parse error: ' + data.error, 'error'); return; }
+      if (mode === 'qualifying') populateQualiTable(data.drivers);
+      else                       populateRaceTable(data.drivers);
+      preApplyState = null;
+      preRecalcState = null;
+      setPenaltyLocked(false);
+      setRecalcLocked(false);
+      setStep(2);
+      document.getElementById('stepEdit').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) {
+      hideLoading();
+      toast('Network error: ' + e.message, 'error');
+    }
+  }
+
+  // ── Race table ───────────────────────────────────────────────────────────
+  function populateRaceTable(drivers) {
+    const tbody = document.getElementById('raceTableBody');
+    tbody.innerHTML = '';
+    drivers.forEach(d => addRaceRow(d));
+    updateDriverCount();
+    // Capture P1's time as reference for future recalculations
+    const sorted = [...drivers].sort((a, b) => (a.position || 99) - (b.position || 99));
+    originalRefTime = sorted.length > 0 ? (sorted[0].time || null) : null;
+  }
+
+  function addRaceRow(d = {}) {
+    const tbody = document.getElementById('raceTableBody');
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><input type="number" class="pos" value="${d.position || ''}" min="1" max="20" style="width:42px; text-align:center;" oninput="updateDriverCount()"></td>
+      <td><input type="text"   class="driver" value="${escHtml(d.driver   || '')}"></td>
+      <td><input type="text"   class="team"   value="${escHtml(d.team     || '')}"></td>
+      <td><input type="text"   class="time"   value="${escHtml(d.time     || '')}"></td>
+      <td><input type="text"   class="best"   value="${escHtml(d.best_lap || '')}"></td>
+      <td style="text-align:center"><input type="checkbox" class="fl" ${d.fastest_lap    ? 'checked' : ''}></td>
+      <td style="text-align:center"><input type="checkbox" class="pp" ${d.pole_position  ? 'checked' : ''}></td>
+      <td class="col-penalty"><input type="text" class="penalty" value="${escHtml(d.penalty || '')}" placeholder="+5s / +3pos" style="width:72px; font-size:11px;"></td>
+      <td><button class="del-btn" onclick="this.closest('tr').remove(); updateDriverCount();" title="Remove">&times;</button></td>`;
+    tbody.appendChild(tr);
+  }
+
+  function addRow() {
+    if (mode === 'qualifying') {
+      addQualiRow({});
+      document.querySelector('#qualiTableBody tr:last-child .pos')?.focus();
+    } else {
+      addRaceRow({});
+      document.querySelector('#raceTableBody tr:last-child .pos')?.focus();
+    }
+    updateDriverCount();
+  }
+
+  function collectRaceResults() {
+    return Array.from(document.querySelectorAll('#raceTableBody tr'))
+      .map(row => ({
+        position:      parseInt(row.querySelector('.pos').value)    || 0,
+        driver:        row.querySelector('.driver').value.trim(),
+        team:          row.querySelector('.team').value.trim(),
+        time:          row.querySelector('.time').value.trim(),
+        best_lap:      row.querySelector('.best').value.trim(),
+        fastest_lap:   row.querySelector('.fl').checked,
+        pole_position: row.querySelector('.pp').checked,
+        penalty:       row.querySelector('.penalty').value.trim(),
+      }))
+      .filter(d => d.position > 0 && d.driver)
+      .sort((a, b) => a.position - b.position);
+  }
+
+  // ── Qualifying table ─────────────────────────────────────────────────────
+  function populateQualiTable(drivers) {
+    const tbody = document.getElementById('qualiTableBody');
+    tbody.innerHTML = '';
+    drivers.forEach(d => addQualiRow(d));
+    updateDriverCount();
+  }
+
+  function addQualiRow(d = {}) {
+    const tbody = document.getElementById('qualiTableBody');
+    const tr = document.createElement('tr');
+    const q2vis = document.getElementById('twoStageCheck').checked ? '' : 'display:none;';
+    tr.innerHTML = `
+      <td><input type="number" class="pos"    value="${d.position || ''}" min="1" max="20" style="width:42px; text-align:center;" oninput="updateDriverCount()"></td>
+      <td><input type="text"   class="driver" value="${escHtml(d.driver   || '')}"></td>
+      <td><input type="text"   class="team"   value="${escHtml(d.team     || '')}"></td>
+      <td><input type="text"   class="best"   value="${escHtml(d.best_lap || '')}"></td>
+      <td class="col-q2" style="${q2vis}"><input type="text" class="q2_lap" value="${escHtml(d.q2_lap || '')}"></td>
+      <td class="col-gap"><input type="text"   class="gap"    value="${escHtml(d.gap      || '')}"></td>
+      <td class="col-penalty"><input type="text"   class="penalty" value="${escHtml(d.penalty || '')}" placeholder="+3pos" style="width:72px; font-size:11px;"></td>
+      <td><button class="del-btn" onclick="this.closest('tr').remove(); updateDriverCount();" title="Remove">&times;</button></td>`;
+    tbody.appendChild(tr);
+  }
+
+  function collectQualiResults() {
+    return Array.from(document.querySelectorAll('#qualiTableBody tr'))
+      .map(row => ({
+        position: parseInt(row.querySelector('.pos').value)    || 0,
+        driver:   row.querySelector('.driver').value.trim(),
+        team:     row.querySelector('.team').value.trim(),
+        best_lap: row.querySelector('.best').value.trim(),
+        q2_lap:   row.querySelector('.q2_lap')?.value.trim() || '',
+        gap:      row.querySelector('.gap').value.trim(),
+        penalty:  row.querySelector('.penalty').value.trim(),
+      }))
+      .filter(d => d.position > 0 && d.driver)
+      .sort((a, b) => a.position - b.position);
+  }
+
+  function toggleQ2Column() {
+    const show = document.getElementById('twoStageCheck').checked;
+    document.querySelectorAll('.col-q2').forEach(el => {
+      el.style.display = show ? '' : 'none';
+    });
+  }
+
+  function updateDriverCount() {
+    const rows = mode === 'qualifying'
+      ? document.querySelectorAll('#qualiTableBody tr')
+      : document.querySelectorAll('#raceTableBody tr');
+    const n = rows.length;
+    document.getElementById('driverCount').textContent = n ? `${n} driver${n !== 1 ? 's' : ''}` : '';
+  }
+
+  // ── Copy for Excel ───────────────────────────────────────────────────────
+  function copyForExcel() {
+    const isQualifying = mode === 'qualifying';
+    const results = isQualifying ? collectQualiResults() : collectRaceResults();
+    if (results.length === 0) { toast('No valid rows to copy.', 'error'); return; }
+
+    let rows;
+    const stripPlus = v => (typeof v === 'string' && v.startsWith('+')) ? v.slice(1) : String(v ?? '');
+    if (isQualifying) {
+      const twoStage = document.getElementById('twoStageCheck').checked;
+      const headers = twoStage ? ['Pos', 'Driver', 'Team', 'Q1', 'Q2', 'Gap'] : ['Pos', 'Driver', 'Team', 'Best Lap', 'Gap'];
+      rows = [headers.join('\t')];
+      results.forEach(r => {
+        const cols = twoStage
+          ? [r.position, r.driver, r.team, r.best_lap, r.q2_lap || '', stripPlus(r.gap)]
+          : [r.position, r.driver, r.team, r.best_lap, stripPlus(r.gap)];
+        rows.push(cols.join('\t'));
+      });
+    } else {
+      rows = [['Pos', 'Driver', 'Team', 'Time/Gap', 'Best Lap', 'FL', 'PP'].join('\t')];
+      results.forEach(r => rows.push([
+        r.position, r.driver, r.team, stripPlus(r.time), r.best_lap,
+        r.fastest_lap ? '1' : '', r.pole_position ? '1' : '',
+      ].join('\t')));
+    }
+
+    navigator.clipboard.writeText(rows.join('\n'))
+      .then(() => toast('Copied — paste directly into Excel', 'success'))
+      .catch(() => toast('Copy failed — check browser permissions', 'error'));
+  }
+
+  // ── Apply / Revert Penalties ─────────────────────────────────────────────
+  let preApplyState = null;
+
+  function setPenaltyLocked(locked) {
+    document.querySelectorAll('input.penalty').forEach(el => { el.disabled = locked; });
+    document.getElementById('applyPenaltiesBtn').style.display  = locked ? 'none' : '';
+    document.getElementById('revertPenaltiesBtn').style.display = locked ? ''     : 'none';
+  }
+
+  function revertPenalties() {
+    if (!preApplyState) return;
+    const isQualifying = mode === 'qualifying';
+    isQualifying ? populateQualiTable(preApplyState) : populateRaceTable(preApplyState);
+    preApplyState = null;
+    setPenaltyLocked(false);
+    toast('Reverted to pre-penalty results', 'success');
+  }
+
+  async function applyPenalties() {
+    const isQualifying = mode === 'qualifying';
+    const drivers = isQualifying ? collectQualiResults() : collectRaceResults();
+    if (drivers.length === 0) { toast('No valid rows to process.', 'error'); return; }
+    const penaltyCount = drivers.filter(d => d.penalty).length;
+    if (penaltyCount === 0) { toast('No penalties entered.', 'error'); return; }
+
+    preApplyState = JSON.parse(JSON.stringify(drivers));   // snapshot before apply
+    showLoading('Applying penalties…');
+    try {
+      const res = await fetch('/apply_penalties', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: isQualifying ? 'qualifying' : 'race', drivers }),
+      });
+      const data = await res.json();
+      if (data.error) { preApplyState = null; toast(data.error, 'error'); return; }
+      isQualifying ? populateQualiTable(data.drivers) : populateRaceTable(data.drivers);
+      setPenaltyLocked(true);
+      toast(`Penalties applied — ${penaltyCount} driver${penaltyCount > 1 ? 's' : ''} affected`, 'success');
+    } catch (e) {
+      preApplyState = null;
+      toast('Failed to apply penalties.', 'error');
+    } finally {
+      hideLoading();
+    }
+  }
+
+  // ── Recalculate (reorder + recompute gaps) ─────────────────────────────
+  let preRecalcState = null;
+  let originalRefTime = null;  // P1 winner time at table population — used as gap reference
+
+  function setRecalcLocked(locked) {
+    document.getElementById('recalcBtn').style.display       = locked ? 'none' : '';
+    document.getElementById('revertRecalcBtn').style.display  = locked ? ''     : 'none';
+  }
+
+  function revertRecalculate() {
+    if (!preRecalcState) return;
+    const isQualifying = mode === 'qualifying';
+    const savedRefTime = preRecalcState.originalRefTime;
+    isQualifying ? populateQualiTable(preRecalcState.drivers) : populateRaceTable(preRecalcState.drivers);
+    originalRefTime = savedRefTime;  // restore — populateRaceTable just overwrote it
+    preRecalcState = null;
+    setRecalcLocked(false);
+    toast('Reverted to pre-recalculate results', 'success');
+  }
+
+  async function recalculate() {
+    const isQualifying = mode === 'qualifying';
+    const drivers = isQualifying ? collectQualiResults() : collectRaceResults();
+    if (drivers.length === 0) { toast('No valid rows to process.', 'error'); return; }
+
+    preRecalcState = {
+      drivers: JSON.parse(JSON.stringify(drivers)),
+      originalRefTime: originalRefTime,
+    };
+    showLoading('Recalculating…');
+    try {
+      const res = await fetch('/recalculate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: isQualifying ? 'qualifying' : 'race', drivers, ref_time: originalRefTime || '' }),
+      });
+      const data = await res.json();
+      if (data.error) { preRecalcState = null; toast(data.error, 'error'); return; }
+      isQualifying ? populateQualiTable(data.drivers) : populateRaceTable(data.drivers);
+      setRecalcLocked(true);
+      toast('Gaps recalculated from P1 time', 'success');
+    } catch (e) {
+      preRecalcState = null;
+      toast('Failed to recalculate.', 'error');
+    } finally {
+      hideLoading();
+    }
+  }
+
+  // ── Generate ─────────────────────────────────────────────────────────────
+  async function generateGraphic() {
+    const drivers = mode === 'qualifying' ? collectQualiResults() : collectRaceResults();
+    if (drivers.length === 0) { toast('No valid rows to render.', 'error'); return; }
+    showLoading('Rendering graphic…');
+
+    const endpoint = mode === 'qualifying' ? '/render_qualifying' : '/render';
+    const eventName = document.getElementById('eventName').value.trim();
+    const suffix = mode === 'qualifying' ? 'Q' : 'R';
+    const baseName = eventName || 'Your League';
+    const filename = baseName + ' ' + suffix + '.png';
+    const flagData = await readFlagAsBase64();
+    const logoData = await readLogoAsBase64();
+
+    try {
+      const res  = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          drivers,
+          event:     document.getElementById('eventName').value.trim(),
+          flag:      flagData || undefined,
+          logo:      logoData || undefined,
+          two_stage: mode === 'qualifying' ? document.getElementById('twoStageCheck').checked : undefined,
+        }),
+      });
+      const data = await res.json();
+      hideLoading();
+      if (data.error) { toast('Render error: ' + data.error, 'error'); return; }
+
+      document.getElementById('previewImg').src = data.image;
+      document.getElementById('downloadLink').href     = data.image;
+      document.getElementById('downloadLink').download = filename;
+      setStep(3);
+      document.getElementById('stepPreview').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) {
+      hideLoading();
+      toast('Network error: ' + e.message, 'error');
+    }
+  }
+
+  // ── Team colours ─────────────────────────────────────────────────────────
+  async function loadColors() {
+    try {
+      const res = await fetch('/colors');
+      currentColors = await res.json();
+      renderColorEditor();
+    } catch (e) { /* non-fatal */ }
+  }
+
+  function renderColorEditor() {
+    const container = document.getElementById('colorRows');
+    container.innerHTML = '';
+    for (const [name, color] of Object.entries(currentColors))
+      container.appendChild(makeColorRow(name, color));
+  }
+
+  function makeColorRow(name, color) {
+    const hasCar = !!currentCars[name];
+    const div = document.createElement('div');
+    div.className = 'color-row';
+    div.innerHTML = `
+      <input type="text"  class="color-name"  value="${escHtml(name)}"  placeholder="Team name">
+      <input type="color" class="color-value" value="${escHtml(color)}">
+      <button class="car-upload-btn ${hasCar ? 'has-car' : ''}" onclick="pickCarFile(this)" title="${hasCar ? 'Car uploaded — click to replace' : 'Upload car image'}">${hasCar ? '🏎 Car ✓' : '🏎 Car'}</button>
+      <input type="file" class="car-file-input" accept="image/*" style="display:none" onchange="handleCarUpload(this)">
+      <button class="del-btn" style="opacity:1;" onclick="this.closest('.color-row').remove()" title="Remove">&times;</button>`;
+    return div;
+  }
+
+  function addColorRow() {
+    document.getElementById('colorRows').appendChild(makeColorRow('', '#888888'));
+  }
+
+  function collectColors() {
+    const colors = {};
+    document.querySelectorAll('#colorRows .color-row').forEach(row => {
+      const name  = row.querySelector('.color-name').value.trim();
+      const color = row.querySelector('.color-value').value;
+      if (name) colors[name] = color;
+    });
+    return colors;
+  }
+
+  async function saveColors() {
+    const colors = collectColors();
+    try {
+      const res  = await fetch('/colors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(colors),
+      });
+      const data = await res.json();
+      if (data.ok) toast('Colors saved.', 'success');
+      else         toast('Error saving colors.', 'error');
+    } catch (e) {
+      toast('Network error: ' + e.message, 'error');
+    }
+  }
+
+  // ── Car images ─────────────────────────────────────────────────────────
+  async function loadCars() {
+    try {
+      const res = await fetch('/cars');
+      currentCars = await res.json();
+    } catch (e) { /* non-fatal */ }
+  }
+
+  function pickCarFile(btn) {
+    const input = btn.nextElementSibling;
+    input.click();
+  }
+
+  async function handleCarUpload(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const row = input.closest('.color-row');
+    const teamName = row.querySelector('.color-name').value.trim();
+    if (!teamName) { toast('Enter a team name first.', 'error'); input.value = ''; return; }
+
+    const form = new FormData();
+    form.append('car', file);
+    try {
+      const res = await fetch(`/cars/${encodeURIComponent(teamName)}`, { method: 'POST', body: form });
+      const data = await res.json();
+      if (data.ok) {
+        currentCars[teamName] = true;
+        const btn = row.querySelector('.car-upload-btn');
+        btn.classList.add('has-car');
+        btn.textContent = '🏎 Car ✓';
+        btn.title = 'Car uploaded — click to replace';
+        toast(`Car image saved for "${teamName}".`, 'success');
+      } else {
+        toast('Error uploading car: ' + (data.error || ''), 'error');
+      }
+    } catch (e) {
+      toast('Network error: ' + e.message, 'error');
+    }
+    input.value = '';
+  }
+
+  // ── Presets ──────────────────────────────────────────────────────────────
+  async function loadPresetList() {
+    try {
+      const res  = await fetch('/presets');
+      const data = await res.json();
+      const sel  = document.getElementById('presetSelect');
+      sel.innerHTML = '<option value="">Load preset…</option>' +
+        data.presets.map(p => `<option value="${escHtml(p)}">${escHtml(p)}</option>`).join('');
+    } catch (e) { /* non-fatal */ }
+  }
+
+  async function loadSelectedPreset() {
+    const name = document.getElementById('presetSelect').value;
+    if (!name) return;
+    try {
+      const res = await fetch(`/presets/${encodeURIComponent(name)}`);
+      currentColors = await res.json();
+      renderColorEditor();
+      document.getElementById('presetSelect').value = '';
+      toast(`Preset "${name}" loaded.`, 'success');
+    } catch (e) {
+      toast('Error loading preset.', 'error');
+    }
+  }
+
+  async function savePreset() {
+    const name = document.getElementById('presetName').value.trim();
+    if (!name) { toast('Enter a preset name.', 'error'); return; }
+    const colors = collectColors();
+    try {
+      const res  = await fetch(`/presets/${encodeURIComponent(name)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(colors),
+      });
+      const data = await res.json();
+      if (data.ok) { toast(`Preset "${name}" saved.`, 'success'); loadPresetList(); }
+    } catch (e) {
+      toast('Network error: ' + e.message, 'error');
+    }
+  }
+
+  // ── Collapsible colour editor ────────────────────────────────────────────
+  function toggleColors() {
+    const card = document.getElementById('colorCard');
+    const open = !card.classList.contains('open');
+    card.classList.toggle('open', open);
+    if (open) {
+      loadCars().then(() => {
+        if (Object.keys(currentColors).length === 0) loadColors();
+        else renderColorEditor();  // refresh car button states
+      });
+    }
+  }
+
+  // ── Loading overlay ──────────────────────────────────────────────────────
+  function showLoading(text) {
+    document.getElementById('loadingText').textContent = text;
+    document.getElementById('loadingOverlay').classList.add('active');
+  }
+  function hideLoading() {
+    document.getElementById('loadingOverlay').classList.remove('active');
+  }
+
+  // ── Toast notifications ──────────────────────────────────────────────────
+  function toast(msg, type = 'info') {
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = msg;
+    document.getElementById('toasts').appendChild(el);
+    setTimeout(() => {
+      el.classList.add('out');
+      el.addEventListener('animationend', () => el.remove());
+    }, 3200);
+  }
+
+  // ── Utilities ────────────────────────────────────────────────────────────
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // Init
+  loadPresetList();
+</script>
+</body>
+</html>
