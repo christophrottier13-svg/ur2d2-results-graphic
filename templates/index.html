@@ -1377,6 +1377,7 @@
       const res = await fetch(`/presets/${encodeURIComponent(name)}`);
       currentColors = await res.json();
       renderColorEditor();
+      await saveColors();
       document.getElementById('presetSelect').value = '';
       toast(`Preset "${name}" loaded.`, 'success');
     } catch (e) {
