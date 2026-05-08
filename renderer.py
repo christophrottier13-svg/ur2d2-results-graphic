@@ -4,10 +4,11 @@ Renders F1-style race and qualifying classification graphics from result data.
 
 from __future__ import annotations
 
+import json
 import re
 from io import BytesIO
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
 from team_colors import get_team_color
 
@@ -606,7 +607,13 @@ def render_results(results: list, output_path: str, event_name: str = "",
         _draw_fl_footer(draw, HEADER_HEIGHT + n * ROW_HEIGHT,
                         fl_drivers, fl_time, fonts)
 
-    img.save(output_path, "PNG")
+    pnginfo = PngImagePlugin.PngInfo()
+    pnginfo.add_text("race-results", json.dumps({
+        "mode": "race",
+        "event": event_name,
+        "drivers": [r.to_dict() for r in results],
+    }))
+    img.save(output_path, "PNG", pnginfo=pnginfo)
     print(f"Saved: {output_path}  ({CANVAS_WIDTH}x{height}px, {n} drivers)")
 
 
@@ -697,5 +704,12 @@ def render_qualifying(results: list, output_path: str, event_name: str = "",
                         effective_gap=gap_str, car_img=car, two_col=two_col,
                         canvas_w=cw)
 
-    img.save(output_path, "PNG")
+    pnginfo = PngImagePlugin.PngInfo()
+    pnginfo.add_text("race-results", json.dumps({
+        "mode": "qualifying",
+        "event": event_name,
+        "two_stage": two_col,
+        "drivers": [r.to_dict() for r in results],
+    }))
+    img.save(output_path, "PNG", pnginfo=pnginfo)
     print(f"Saved: {output_path}  ({cw}x{height}px, {n} drivers)")

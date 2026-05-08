@@ -670,6 +670,7 @@
             <option value="AL">AL</option>
             <option value="JL">JL</option>
             <option value="CL">CL</option>
+            <option value="HL">HL</option>
             <option value="UL">UL</option>
             <option value="other">Other…</option>
           </select>
@@ -685,6 +686,43 @@
         <button class="btn btn-red" id="parseBtn" onclick="parseScreenshots()" disabled style="margin-left:auto;">
           Parse &rarr;
         </button>
+      </div>
+
+      <div style="display:flex; align-items:center; gap:10px; margin-top:8px; padding:0 2px;">
+        <span style="font-size:11px; color:var(--muted); letter-spacing:.05em;">OR</span>
+        <input type="file" id="loadPngInput" accept=".png" style="display:none;" onchange="loadFromPng(this)">
+        <button class="btn btn-dark btn-sm" onclick="document.getElementById('loadPngInput').click()" title="Load a previously generated results PNG to continue editing">
+          Load from PNG
+        </button>
+        <span style="font-size:11px; color:var(--muted);">Re-open a previously generated image for editing</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Team Colours ───────────────────────────────────────────────────── -->
+  <div class="collapsible-card" id="colorCard">
+    <div class="collapsible-head" onclick="toggleColors()">
+      <span class="collapsible-head-title">Team Colours</span>
+      <span style="display:flex; align-items:center; gap:10px;">
+        <span style="font-size:11px; color:var(--muted); letter-spacing:.05em; text-transform:uppercase;">Preset</span>
+        <span id="activePresetName" style="font-size:12px; color:var(--text); font-weight:500;">None</span>
+        <span class="toggle-arrow">&#9660;</span>
+      </span>
+    </div>
+    <div class="collapsible-body" id="colorBody">
+      <div class="collapsible-body-inner">
+        <div id="colorRows"></div>
+        <div class="color-actions">
+          <button class="btn btn-dark btn-sm" onclick="addColorRow()">+ Add Team</button>
+          <button class="btn btn-red btn-sm" onclick="saveColors()">Save Colors</button>
+        </div>
+        <div class="preset-row">
+          <select id="presetSelect" onchange="loadSelectedPreset()">
+            <option value="">Load preset...</option>
+          </select>
+          <input type="text" id="presetName" placeholder="Preset name" style="width:170px;">
+          <button class="btn btn-dark btn-sm" onclick="savePreset()">Save as Preset</button>
+        </div>
       </div>
     </div>
   </div>
@@ -779,30 +817,6 @@
     </div>
   </div>
 
-  <!-- ── Team Colours ───────────────────────────────────────────────────── -->
-  <div class="collapsible-card" id="colorCard">
-    <div class="collapsible-head" onclick="toggleColors()">
-      <span class="collapsible-head-title">Team Colours</span>
-      <span class="toggle-arrow">&#9660;</span>
-    </div>
-    <div class="collapsible-body" id="colorBody">
-      <div class="collapsible-body-inner">
-        <div id="colorRows"></div>
-        <div class="color-actions">
-          <button class="btn btn-dark btn-sm" onclick="addColorRow()">+ Add Team</button>
-          <button class="btn btn-red btn-sm" onclick="saveColors()">Save Colors</button>
-        </div>
-        <div class="preset-row">
-          <select id="presetSelect" onchange="loadSelectedPreset()">
-            <option value="">Load preset...</option>
-          </select>
-          <input type="text" id="presetName" placeholder="Preset name" style="width:170px;">
-          <button class="btn btn-dark btn-sm" onclick="savePreset()">Save as Preset</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
 </main>
 
 <script>
@@ -812,6 +826,7 @@
   let mode = 'race';
   let currentColors = {};
   let currentCars = {};  // {teamName: true} for teams that have a car image
+  let activePreset = '';  // preset name used to scope team-name fuzzy matching
 
   // ── Step state management ────────────────────────────────────────────────
   function setStep(step) {
@@ -953,6 +968,52 @@
     document.getElementById('parseBtn').disabled = selectedFiles.length === 0;
   }
 
+  // ── Load from PNG ───────────────────────────────────────────────────────
+  async function loadFromPng(input) {
+    const file = input.files[0];
+    if (!file) return;
+    input.value = '';  // reset so same file can be re-selected
+
+    showLoading('Reading PNG metadata…');
+    const fd = new FormData();
+    fd.append('file', file);
+
+    try {
+      const res  = await fetch('/load-png', { method: 'POST', body: fd });
+      const data = await res.json();
+      hideLoading();
+      if (data.error) { toast(data.error, 'error'); return; }
+
+      // Set mode from embedded data
+      const newMode = data.mode || 'race';
+      if (newMode !== mode) {
+        document.getElementById(newMode === 'qualifying' ? 'modeQuali' : 'modeRace').click();
+      }
+
+      // Populate event name if present
+      if (data.event) document.getElementById('eventName').value = data.event;
+
+      // Populate the table
+      if (newMode === 'qualifying') {
+        populateQualiTable(data.drivers);
+        if (data.two_stage != null) document.getElementById('twoStageCheck').checked = data.two_stage;
+      } else {
+        populateRaceTable(data.drivers);
+      }
+
+      preApplyState = null;
+      preRecalcState = null;
+      setPenaltyLocked(false);
+      setRecalcLocked(false);
+      setStep(2);
+      document.getElementById('stepEdit').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      toast('Loaded results from PNG', 'success');
+    } catch (e) {
+      hideLoading();
+      toast('Failed to load PNG: ' + e.message, 'error');
+    }
+  }
+
   // ── Parse ────────────────────────────────────────────────────────────────
   async function parseScreenshots() {
     if (selectedFiles.length === 0) return;
@@ -963,6 +1024,7 @@
     if (mode === 'qualifying') {
       fd.append('two_stage', document.getElementById('twoStageCheck').checked);
     }
+    if (activePreset) fd.append('preset', activePreset);
     const endpoint = mode === 'qualifying' ? '/parse_qualifying' : '/parse';
 
     try {
@@ -1370,6 +1432,21 @@
     } catch (e) { /* non-fatal */ }
   }
 
+  function setActivePreset(name) {
+    activePreset = name || '';
+    try {
+      if (activePreset) localStorage.setItem('lastPreset', activePreset);
+      else              localStorage.removeItem('lastPreset');
+    } catch (e) {}
+    document.getElementById('activePresetName').textContent = activePreset || 'None';
+  }
+
+  function initActivePreset() {
+    let last = '';
+    try { last = localStorage.getItem('lastPreset') || ''; } catch (e) {}
+    if (last) setActivePreset(last);
+  }
+
   async function loadSelectedPreset() {
     const name = document.getElementById('presetSelect').value;
     if (!name) return;
@@ -1379,6 +1456,7 @@
       renderColorEditor();
       await saveColors();
       document.getElementById('presetSelect').value = '';
+      setActivePreset(name);
       toast(`Preset "${name}" loaded.`, 'success');
     } catch (e) {
       toast('Error loading preset.', 'error');
@@ -1444,7 +1522,7 @@
   }
 
   // Init
-  loadPresetList();
+  loadPresetList().then(initActivePreset);
 </script>
 </body>
 </html>
